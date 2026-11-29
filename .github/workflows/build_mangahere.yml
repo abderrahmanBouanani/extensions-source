@@ -110,6 +110,7 @@ jobs:
               json.dump(index_list, f, separators=(',', ':'))
 
           repo_meta = {
+              "index_v2": None,
               "meta": {
                   "name": "Bouanani Extensions",
                   "shortName": "Bouanani",
