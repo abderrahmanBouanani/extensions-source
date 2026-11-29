@@ -108,9 +108,21 @@ jobs:
               json.dump(index_list, f, indent=2)
           with open("index.min.json", "w") as f:
               json.dump(index_list, f, separators=(',', ':'))
-          print("Wrote index.json and index.min.json")
+
+          repo_meta = {
+              "meta": {
+                  "name": "Bouanani Extensions",
+                  "shortName": "Bouanani",
+                  "website": "https://github.com/abderrahmanBouanani/extensions-source",
+                  "signingKeyFingerprint": "0a23f4f38e2530d72c9feeea1f1226a119718aa11f5c88feacf1f62a2b9290ba"
+              }
+          }
+          with open("repo.json", "w") as f:
+              json.dump(repo_meta, f, indent=2)
+
+          print("Wrote index.json, index.min.json, and repo.json")
           EOF
 
-          git add apk/ index.json index.min.json
+          git add apk/ index.json index.min.json repo.json
           git commit -m "Update Mangahere extension to v1.6.4" || exit 0
           git push origin repo
