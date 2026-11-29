@@ -57,8 +57,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git fetch origin repo:repo 2>/dev/null || git checkout --orphan repo
-          git checkout repo
+          if git ls-remote --exit-code --heads origin repo >/dev/null 2>&1; then
+            git fetch origin repo:repo
+            git checkout repo
+          else
+            git checkout --orphan repo
+            git rm -rf . 2>/dev/null || true
+          fi
 
           mkdir -p apk
           cp "/tmp/mangahere-build/$APK_NAME" "apk/$APK_NAME"
