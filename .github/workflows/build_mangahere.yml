@@ -1,0 +1,111 @@
+name: Build Mangahere Extension
+
+on:
+  push:
+    paths:
+      - 'src/en/mangahere/**'
+      - '.github/workflows/build_mangahere.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Mangahere
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: temurin
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Build Mangahere APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :src:en:mangahere:assembleRelease
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mangahere-apk
+          path: |
+            src/en/mangahere/build/outputs/apk/release/*.apk
+            src/en/mangahere/build/keiyoushi-source-info.json
+
+      - name: Deploy to repo branch
+        run: |
+          APK_FILE=$(ls src/en/mangahere/build/outputs/apk/release/*.apk | head -n 1)
+          APK_NAME=$(basename "$APK_FILE")
+          echo "Found APK: $APK_FILE ($APK_NAME)"
+
+          mkdir -p /tmp/mangahere-build
+          cp "$APK_FILE" /tmp/mangahere-build/
+          cp -f src/en/mangahere/build/keiyoushi-source-info.json /tmp/mangahere-build/ 2>/dev/null || true
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin repo:repo 2>/dev/null || git checkout --orphan repo
+          git checkout repo
+
+          mkdir -p apk
+          cp "/tmp/mangahere-build/$APK_NAME" "apk/$APK_NAME"
+
+          python3 - << 'EOF'
+          import json, os, glob
+
+          apk_files = glob.glob("apk/*.apk")
+          if not apk_files:
+              print("No APKs found")
+              exit(0)
+
+          apk_path = apk_files[0]
+          apk_name = os.path.basename(apk_path)
+
+          info_path = "/tmp/mangahere-build/keiyoushi-source-info.json"
+          sources = [{"id": 2, "lang": "en", "name": "Mangahere", "baseUrl": "https://www.mangahere.cc", "versionId": 1}]
+          if os.path.exists(info_path):
+              try:
+                  with open(info_path) as f:
+                      data = json.load(f)
+                      if isinstance(data, list) and len(data) > 0:
+                          sources = data
+              except Exception as e:
+                  print("Could not parse source info:", e)
+
+          entry = {
+              "name": "Mangahere",
+              "pkg": "eu.kanade.tachiyomi.extension.en.mangahere",
+              "apk": apk_name,
+              "lang": "en",
+              "code": 4,
+              "version": "1.6.4",
+              "nsfw": 0,
+              "hasReadme": 0,
+              "hasChangelog": 0,
+              "sources": sources
+          }
+
+          index_list = [entry]
+          with open("index.json", "w") as f:
+              json.dump(index_list, f, indent=2)
+          with open("index.min.json", "w") as f:
+              json.dump(index_list, f, separators=(',', ':'))
+          print("Wrote index.json and index.min.json")
+          EOF
+
+          git add apk/ index.json index.min.json
+          git commit -m "Update Mangahere extension to v1.6.4" || exit 0
+          git push origin repo
